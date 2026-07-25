@@ -63,7 +63,6 @@
       <h1 class="text-2xl font-bold text-gray-800">旅程表</h1>
       <div class="flex items-center gap-2">
         <span id="user-email-label" class="text-xs text-gray-400 hidden sm:block"></span>
-        <button onclick="openFoodScreen('trips')" class="px-3 py-1.5 text-sm bg-orange-50 text-orange-700 rounded hover:bg-orange-100 transition">📋 マスタ</button>
         <button onclick="logout()" class="px-3 py-1.5 text-sm bg-gray-100 text-gray-600 rounded hover:bg-gray-200 transition">ログアウト</button>
       </div>
     </div>
@@ -188,10 +187,11 @@
       <h1 class="text-xl font-bold text-gray-800">マスタ管理</h1>
       <div class="w-16"></div>
     </div>
+    <p class="text-center text-xs text-gray-400 -mt-4 mb-6">この旅程専用のリスト：<span id="master-trip-name"></span></p>
 
     <!-- 食べ物マスタ -->
     <div class="bg-white rounded-xl shadow p-4 mb-4">
-      <h2 class="text-sm font-semibold text-orange-600 mb-3">📋 マスタ</h2>
+      <h2 class="text-sm font-semibold text-orange-600 mb-3">🍽 食べ物</h2>
       <div class="flex gap-2 mb-2">
         <input id="new-food-name" type="text" placeholder="例: 一蘭ラーメン"
           class="flex-1 border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
@@ -304,18 +304,6 @@ const MEAL_SLOTS = [
   { key: 'breakfast', label: '朝食' },
   { key: 'lunch',     label: '昼食' },
   { key: 'dinner',    label: '夕食' },
-];
-
-const DEFAULT_FOODS = [
-  '卍ラーメン', 'サムギョプサル', 'しゃぶしゃぶ', '焼肉 肉テラス', '牛タンねぎし',
-  '冷麺', '湯葉', '漬物', 'トマトラーメン', '焼き魚', 'ローストビーフ丼',
-  '卵かけご飯', 'ネギサラダ', 'いきなりステーキ', '焼き鳥', 'ファミチキ',
-  '屋台の焼きそば', 'キムチきゅうり', 'きゅうりの一本漬け',
-];
-
-const DEFAULT_PLANS = [
-  'ビーバー鑑賞',
-  '嵐ラストライブ鑑賞',
 ];
 
 // ══════════════════════════════════════════════════
@@ -1163,10 +1151,11 @@ async function removeShare(shareId) {
 // ══════════════════════════════════════════════════
 
 async function loadFoodItems() {
+  if (!currentTrip) { foodItems = []; return; }
   const { data, error } = await sb
     .from('food_items')
     .select('*')
-    .eq('user_id', currentUser.id)
+    .eq('trip_id', currentTrip.id)
     .order('created_at');
   if (error) {
     // テーブル未作成などでも致命的にしない（旅程表は表示できる）
@@ -1175,13 +1164,6 @@ async function loadFoodItems() {
     return;
   }
   foodItems = data || [];
-
-  // Pre-populate defaults on first use（エラーが無かった場合のみ）
-  if (foodItems.length === 0) {
-    const inserts = DEFAULT_FOODS.map(name => ({ user_id: currentUser.id, name }));
-    const { data: inserted, error: ie } = await sb.from('food_items').insert(inserts).select();
-    if (!ie) foodItems = inserted || [];
-  }
 }
 
 function renderFoodList() {
@@ -1199,7 +1181,9 @@ function renderFoodList() {
 }
 
 function openFoodScreen(from) {
-  foodScreenFrom = from || 'trips';
+  if (!currentTrip) { alert('先に旅程を開いてください。'); return; }
+  foodScreenFrom = from || 'detail';
+  document.getElementById('master-trip-name').textContent = currentTrip.title || '（無題）';
   showScreen('screen-food');
   Promise.all([
     loadFoodItems().then(() => renderFoodList()),
@@ -1218,10 +1202,11 @@ async function addFoodItem() {
   errEl.classList.add('hidden');
 
   if (!name) { input.focus(); return; }
+  if (!currentTrip) { errEl.textContent = '旅程が選択されていません。'; errEl.classList.remove('hidden'); return; }
 
   const { data, error } = await sb
     .from('food_items')
-    .insert({ user_id: currentUser.id, name })
+    .insert({ user_id: currentUser.id, trip_id: currentTrip.id, name })
     .select()
     .single();
 
@@ -1253,18 +1238,14 @@ async function deleteFoodItem(id) {
 // ══════════════════════════════════════════════════
 
 async function loadPlanItems() {
+  if (!currentTrip) { planItems = []; return; }
   const { data, error } = await sb
     .from('plan_items')
     .select('*')
-    .eq('user_id', currentUser.id)
+    .eq('trip_id', currentTrip.id)
     .order('created_at');
   if (error) { console.warn('plan_items load skipped:', error.message); planItems = []; return; }
   planItems = data || [];
-  if (planItems.length === 0) {
-    const inserts = DEFAULT_PLANS.map(name => ({ user_id: currentUser.id, name }));
-    const { data: inserted, error: ie } = await sb.from('plan_items').insert(inserts).select();
-    if (!ie) planItems = inserted || [];
-  }
 }
 
 function renderPlanList() {
@@ -1309,9 +1290,10 @@ async function addPlanItem() {
   const errEl = document.getElementById('plan-error');
   errEl.classList.add('hidden');
   if (!name) { input.focus(); return; }
+  if (!currentTrip) { errEl.textContent = '旅程が選択されていません。'; errEl.classList.remove('hidden'); return; }
   const { data, error } = await sb
     .from('plan_items')
-    .insert({ user_id: currentUser.id, name })
+    .insert({ user_id: currentUser.id, trip_id: currentTrip.id, name })
     .select()
     .single();
   if (error) { errEl.textContent = error.message; errEl.classList.remove('hidden'); return; }
