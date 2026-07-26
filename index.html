@@ -1168,6 +1168,55 @@ async function loadFoodItems() {
   foodItems = data || [];
 }
 
+// ── マスタ共通: 優先度スター & 場所カラー ──
+// 場所名からハッシュで色を決めるので、同じ場所には自動で同じ色がつく
+const LOCATION_COLORS = [
+  { bg:'#fee2e2', fg:'#991b1b', dot:'#ef4444' },
+  { bg:'#ffedd5', fg:'#9a3412', dot:'#f97316' },
+  { bg:'#fef9c3', fg:'#854d0e', dot:'#ca8a04' },
+  { bg:'#dcfce7', fg:'#166534', dot:'#22c55e' },
+  { bg:'#cffafe', fg:'#155e75', dot:'#06b6d4' },
+  { bg:'#dbeafe', fg:'#1e40af', dot:'#3b82f6' },
+  { bg:'#ede9fe', fg:'#5b21b6', dot:'#8b5cf6' },
+  { bg:'#fce7f3', fg:'#9d174d', dot:'#ec4899' },
+  { bg:'#d1fae5', fg:'#065f46', dot:'#10b981' },
+  { bg:'#f3f4f6', fg:'#374151', dot:'#6b7280' },
+];
+function locationColor(loc) {
+  let h = 0;
+  for (let i = 0; i < loc.length; i++) h = (h * 31 + loc.charCodeAt(i)) >>> 0;
+  return LOCATION_COLORS[h % LOCATION_COLORS.length];
+}
+function locationChip(loc) {
+  if (!loc) return '';
+  const c = locationColor(loc);
+  return `<span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full shrink-0"
+    style="background:${c.bg};color:${c.fg}" title="場所: ${escapeHtml(loc)}">
+    <span class="inline-block w-2 h-2 rounded-full" style="background:${c.dot}"></span>${escapeHtml(loc)}</span>`;
+}
+function starsHtml(kind, id, priority) {
+  let s = '';
+  for (let i = 1; i <= 3; i++) {
+    const filled = i <= (priority || 0);
+    s += `<span onclick="setPriority('${kind}','${id}',${i})"
+      class="cursor-pointer text-sm leading-none ${filled ? 'text-amber-400' : 'text-gray-300'} hover:text-amber-400"
+      title="優先度 ${i}">${filled ? '★' : '☆'}</span>`;
+  }
+  return `<span class="inline-flex items-center gap-0.5 shrink-0 select-none">${s}</span>`;
+}
+async function setPriority(kind, id, star) {
+  const list = kind === 'food' ? foodItems : planItems;
+  const item = list.find(x => x.id === id);
+  if (!item) return;
+  const cur = item.priority || 0;
+  const next = cur === star ? 0 : star;      // 同じ星をもう一度押すと解除(0)
+  const table = kind === 'food' ? 'food_items' : 'plan_items';
+  const { error } = await sb.from(table).update({ priority: next }).eq('id', id);
+  if (error) { alert(error.message); return; }
+  item.priority = next;
+  (kind === 'food' ? renderFoodList : renderPlanList)();
+}
+
 function renderFoodList() {
   const el = document.getElementById('food-items-list');
   if (!el) return;
@@ -1178,25 +1227,32 @@ function renderFoodList() {
   el.innerHTML = foodItems.map(f => {
     if (f.id === editingFoodId) {
       return `
-    <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-50 border border-orange-200">
-      <input id="edit-food-${f.id}" value="${escapeHtml(f.name)}"
+    <div class="px-3 py-2 rounded-lg bg-orange-50 border border-orange-200 space-y-1.5">
+      <input id="edit-food-name-${f.id}" value="${escapeHtml(f.name)}" placeholder="名称"
         onkeydown="if(event.key==='Enter')saveFoodItem('${f.id}');if(event.key==='Escape')cancelEditFood()"
-        class="flex-1 min-w-0 text-sm px-2 py-1 border border-orange-300 rounded focus:outline-none focus:ring-1 focus:ring-orange-400">
-      <button onclick="saveFoodItem('${f.id}')" class="text-xs text-green-600 hover:text-green-700">保存</button>
-      <button onclick="cancelEditFood()" class="text-xs text-gray-400 hover:text-gray-600">取消</button>
+        class="w-full text-sm px-2 py-1 border border-orange-300 rounded focus:outline-none focus:ring-1 focus:ring-orange-400">
+      <div class="flex items-center gap-2">
+        <input id="edit-food-loc-${f.id}" value="${escapeHtml(f.location || '')}" placeholder="場所（任意・例: チャイナタウン）"
+          onkeydown="if(event.key==='Enter')saveFoodItem('${f.id}');if(event.key==='Escape')cancelEditFood()"
+          class="flex-1 min-w-0 text-sm px-2 py-1 border border-orange-300 rounded focus:outline-none focus:ring-1 focus:ring-orange-400">
+        <button onclick="saveFoodItem('${f.id}')" class="text-xs text-green-600 hover:text-green-700 shrink-0">保存</button>
+        <button onclick="cancelEditFood()" class="text-xs text-gray-400 hover:text-gray-600 shrink-0">取消</button>
+      </div>
     </div>`;
     }
     return `
-    <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-orange-50 border border-orange-100">
-      <span class="text-sm text-gray-800">${escapeHtml(f.name)}</span>
-      <div class="flex items-center gap-2 ml-3 shrink-0">
+    <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-50 border border-orange-100">
+      ${starsHtml('food', f.id, f.priority)}
+      <span class="text-sm text-gray-800 flex-1 min-w-0 truncate">${escapeHtml(f.name)}</span>
+      ${locationChip(f.location)}
+      <div class="flex items-center gap-2 shrink-0">
         <button onclick="editFoodItem('${f.id}')" class="text-gray-400 hover:text-orange-500 transition text-xs">✎</button>
         <button onclick="deleteFoodItem('${f.id}')" class="text-gray-400 hover:text-red-500 transition text-xs">✕</button>
       </div>
     </div>`;
   }).join('');
   if (editingFoodId) {
-    const inp = document.getElementById('edit-food-' + editingFoodId);
+    const inp = document.getElementById('edit-food-name-' + editingFoodId);
     if (inp) { inp.focus(); inp.select(); }
   }
 }
@@ -1205,15 +1261,19 @@ function editFoodItem(id) { editingFoodId = id; renderFoodList(); }
 function cancelEditFood() { editingFoodId = null; renderFoodList(); }
 
 async function saveFoodItem(id) {
-  const inp = document.getElementById('edit-food-' + id);
-  if (!inp) return;
-  const name = inp.value.trim();
-  if (!name) { inp.focus(); return; }
+  const nameEl = document.getElementById('edit-food-name-' + id);
+  const locEl  = document.getElementById('edit-food-loc-' + id);
+  if (!nameEl) return;
+  const name = nameEl.value.trim();
+  const location = locEl && locEl.value.trim() ? locEl.value.trim() : null;
+  if (!name) { nameEl.focus(); return; }
   const item = foodItems.find(f => f.id === id);
-  if (item && item.name === name) { editingFoodId = null; renderFoodList(); return; }
-  const { error } = await sb.from('food_items').update({ name }).eq('id', id);
+  if (item && item.name === name && (item.location || null) === location) {
+    editingFoodId = null; renderFoodList(); return;
+  }
+  const { error } = await sb.from('food_items').update({ name, location }).eq('id', id);
   if (error) { alert(error.message); return; }
-  if (item) item.name = name;
+  if (item) { item.name = name; item.location = location; }
   editingFoodId = null;
   renderFoodList();
   if (foodScreenFrom === 'detail') render();
@@ -1299,25 +1359,32 @@ function renderPlanList() {
   el.innerHTML = planItems.map(p => {
     if (p.id === editingPlanId) {
       return `
-    <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200">
-      <input id="edit-plan-${p.id}" value="${escapeHtml(p.name)}"
+    <div class="px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 space-y-1.5">
+      <input id="edit-plan-name-${p.id}" value="${escapeHtml(p.name)}" placeholder="名称"
         onkeydown="if(event.key==='Enter')savePlanItem('${p.id}');if(event.key==='Escape')cancelEditPlan()"
-        class="flex-1 min-w-0 text-sm px-2 py-1 border border-blue-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400">
-      <button onclick="savePlanItem('${p.id}')" class="text-xs text-green-600 hover:text-green-700">保存</button>
-      <button onclick="cancelEditPlan()" class="text-xs text-gray-400 hover:text-gray-600">取消</button>
+        class="w-full text-sm px-2 py-1 border border-blue-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400">
+      <div class="flex items-center gap-2">
+        <input id="edit-plan-loc-${p.id}" value="${escapeHtml(p.location || '')}" placeholder="場所（任意・例: チャイナタウン）"
+          onkeydown="if(event.key==='Enter')savePlanItem('${p.id}');if(event.key==='Escape')cancelEditPlan()"
+          class="flex-1 min-w-0 text-sm px-2 py-1 border border-blue-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400">
+        <button onclick="savePlanItem('${p.id}')" class="text-xs text-green-600 hover:text-green-700 shrink-0">保存</button>
+        <button onclick="cancelEditPlan()" class="text-xs text-gray-400 hover:text-gray-600 shrink-0">取消</button>
+      </div>
     </div>`;
     }
     return `
-    <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-blue-50 border border-blue-100">
-      <span class="text-sm text-gray-800">${escapeHtml(p.name)}</span>
-      <div class="flex items-center gap-2 ml-3 shrink-0">
+    <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-100">
+      ${starsHtml('plan', p.id, p.priority)}
+      <span class="text-sm text-gray-800 flex-1 min-w-0 truncate">${escapeHtml(p.name)}</span>
+      ${locationChip(p.location)}
+      <div class="flex items-center gap-2 shrink-0">
         <button onclick="editPlanItem('${p.id}')" class="text-gray-400 hover:text-blue-500 transition text-xs">✎</button>
         <button onclick="deletePlanItem('${p.id}')" class="text-gray-400 hover:text-red-500 transition text-xs">✕</button>
       </div>
     </div>`;
   }).join('');
   if (editingPlanId) {
-    const inp = document.getElementById('edit-plan-' + editingPlanId);
+    const inp = document.getElementById('edit-plan-name-' + editingPlanId);
     if (inp) { inp.focus(); inp.select(); }
   }
 }
@@ -1326,15 +1393,19 @@ function editPlanItem(id) { editingPlanId = id; renderPlanList(); }
 function cancelEditPlan() { editingPlanId = null; renderPlanList(); }
 
 async function savePlanItem(id) {
-  const inp = document.getElementById('edit-plan-' + id);
-  if (!inp) return;
-  const name = inp.value.trim();
-  if (!name) { inp.focus(); return; }
+  const nameEl = document.getElementById('edit-plan-name-' + id);
+  const locEl  = document.getElementById('edit-plan-loc-' + id);
+  if (!nameEl) return;
+  const name = nameEl.value.trim();
+  const location = locEl && locEl.value.trim() ? locEl.value.trim() : null;
+  if (!name) { nameEl.focus(); return; }
   const item = planItems.find(p => p.id === id);
-  if (item && item.name === name) { editingPlanId = null; renderPlanList(); return; }
-  const { error } = await sb.from('plan_items').update({ name }).eq('id', id);
+  if (item && item.name === name && (item.location || null) === location) {
+    editingPlanId = null; renderPlanList(); return;
+  }
+  const { error } = await sb.from('plan_items').update({ name, location }).eq('id', id);
   if (error) { alert(error.message); return; }
-  if (item) item.name = name;
+  if (item) { item.name = name; item.location = location; }
   editingPlanId = null;
   renderPlanList();
   updatePlanSuggestions();

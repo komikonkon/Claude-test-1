@@ -28,7 +28,7 @@ Print/PDF: `.no-print` class hides UI chrome; `@media print` in `<style>` handle
 
 ## Git & Deploy
 
-- Development branch: `claude/travel-itinerary-planner-RCzM0`
+- Development / deploy branch: `itinerary-gh-pages` (GitHub Pages serves from this branch)
 - Push requires a PAT with **Contents: Read and write** — the environment's default proxy token lacks write access, so set the remote URL explicitly:
   ```
   git remote set-url origin https://<username>:<PAT>@github.com/komikonkon/Claude-test-1.git
