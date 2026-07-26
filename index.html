@@ -297,6 +297,8 @@ let editingId        = null;   // uuid of event being edited
 let selectedKind     = 'plan'; // 'plan' | 'meal'
 let foodItems        = [];     // food_items rows for current user
 let planItems        = [];     // plan_items rows for current user
+let editingFoodId    = null;   // uuid of food item being renamed inline
+let editingPlanId    = null;   // uuid of plan item being renamed inline
 let mealAssignments  = [];     // meal_assignments rows for current trip
 let foodScreenFrom   = 'trips'; // which screen to return to from food master
 
@@ -1173,16 +1175,55 @@ function renderFoodList() {
     el.innerHTML = '<div class="text-gray-400 text-sm text-center py-4">食べ物が登録されていません。</div>';
     return;
   }
-  el.innerHTML = foodItems.map(f => `
+  el.innerHTML = foodItems.map(f => {
+    if (f.id === editingFoodId) {
+      return `
+    <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-50 border border-orange-200">
+      <input id="edit-food-${f.id}" value="${escapeHtml(f.name)}"
+        onkeydown="if(event.key==='Enter')saveFoodItem('${f.id}');if(event.key==='Escape')cancelEditFood()"
+        class="flex-1 min-w-0 text-sm px-2 py-1 border border-orange-300 rounded focus:outline-none focus:ring-1 focus:ring-orange-400">
+      <button onclick="saveFoodItem('${f.id}')" class="text-xs text-green-600 hover:text-green-700">保存</button>
+      <button onclick="cancelEditFood()" class="text-xs text-gray-400 hover:text-gray-600">取消</button>
+    </div>`;
+    }
+    return `
     <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-orange-50 border border-orange-100">
       <span class="text-sm text-gray-800">${escapeHtml(f.name)}</span>
-      <button onclick="deleteFoodItem('${f.id}')" class="text-gray-400 hover:text-red-500 transition text-xs ml-3">✕</button>
-    </div>`).join('');
+      <div class="flex items-center gap-2 ml-3 shrink-0">
+        <button onclick="editFoodItem('${f.id}')" class="text-gray-400 hover:text-orange-500 transition text-xs">✎</button>
+        <button onclick="deleteFoodItem('${f.id}')" class="text-gray-400 hover:text-red-500 transition text-xs">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+  if (editingFoodId) {
+    const inp = document.getElementById('edit-food-' + editingFoodId);
+    if (inp) { inp.focus(); inp.select(); }
+  }
+}
+
+function editFoodItem(id) { editingFoodId = id; renderFoodList(); }
+function cancelEditFood() { editingFoodId = null; renderFoodList(); }
+
+async function saveFoodItem(id) {
+  const inp = document.getElementById('edit-food-' + id);
+  if (!inp) return;
+  const name = inp.value.trim();
+  if (!name) { inp.focus(); return; }
+  const item = foodItems.find(f => f.id === id);
+  if (item && item.name === name) { editingFoodId = null; renderFoodList(); return; }
+  const { error } = await sb.from('food_items').update({ name }).eq('id', id);
+  if (error) { alert(error.message); return; }
+  if (item) item.name = name;
+  editingFoodId = null;
+  renderFoodList();
+  if (foodScreenFrom === 'detail') render();
 }
 
 function openFoodScreen(from) {
   if (!currentTrip) { alert('先に旅程を開いてください。'); return; }
   foodScreenFrom = from || 'detail';
+  editingFoodId = null;
+  editingPlanId = null;
   document.getElementById('master-trip-name').textContent = currentTrip.title || '（無題）';
   showScreen('screen-food');
   Promise.all([
@@ -1255,11 +1296,48 @@ function renderPlanList() {
     el.innerHTML = '<div class="text-gray-400 text-sm text-center py-4">予定候補が登録されていません。</div>';
     return;
   }
-  el.innerHTML = planItems.map(p => `
+  el.innerHTML = planItems.map(p => {
+    if (p.id === editingPlanId) {
+      return `
+    <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200">
+      <input id="edit-plan-${p.id}" value="${escapeHtml(p.name)}"
+        onkeydown="if(event.key==='Enter')savePlanItem('${p.id}');if(event.key==='Escape')cancelEditPlan()"
+        class="flex-1 min-w-0 text-sm px-2 py-1 border border-blue-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400">
+      <button onclick="savePlanItem('${p.id}')" class="text-xs text-green-600 hover:text-green-700">保存</button>
+      <button onclick="cancelEditPlan()" class="text-xs text-gray-400 hover:text-gray-600">取消</button>
+    </div>`;
+    }
+    return `
     <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-blue-50 border border-blue-100">
       <span class="text-sm text-gray-800">${escapeHtml(p.name)}</span>
-      <button onclick="deletePlanItem('${p.id}')" class="text-gray-400 hover:text-red-500 transition text-xs ml-3">✕</button>
-    </div>`).join('');
+      <div class="flex items-center gap-2 ml-3 shrink-0">
+        <button onclick="editPlanItem('${p.id}')" class="text-gray-400 hover:text-blue-500 transition text-xs">✎</button>
+        <button onclick="deletePlanItem('${p.id}')" class="text-gray-400 hover:text-red-500 transition text-xs">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+  if (editingPlanId) {
+    const inp = document.getElementById('edit-plan-' + editingPlanId);
+    if (inp) { inp.focus(); inp.select(); }
+  }
+}
+
+function editPlanItem(id) { editingPlanId = id; renderPlanList(); }
+function cancelEditPlan() { editingPlanId = null; renderPlanList(); }
+
+async function savePlanItem(id) {
+  const inp = document.getElementById('edit-plan-' + id);
+  if (!inp) return;
+  const name = inp.value.trim();
+  if (!name) { inp.focus(); return; }
+  const item = planItems.find(p => p.id === id);
+  if (item && item.name === name) { editingPlanId = null; renderPlanList(); return; }
+  const { error } = await sb.from('plan_items').update({ name }).eq('id', id);
+  if (error) { alert(error.message); return; }
+  if (item) item.name = name;
+  editingPlanId = null;
+  renderPlanList();
+  updatePlanSuggestions();
 }
 
 // イベントフォームの予定候補サジェストを更新する
