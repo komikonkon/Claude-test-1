@@ -1324,6 +1324,9 @@ async function addFoodItem() {
 }
 
 async function deleteFoodItem(id) {
+  const item = foodItems.find(f => f.id === id);
+  const label = item ? item.name : 'この項目';
+  if (!confirm(`「${label}」を削除しますか？\nこの操作は取り消せません。`)) return;
   const { error } = await sb.from('food_items').delete().eq('id', id);
   if (error) { alert(error.message); return; }
   foodItems = foodItems.filter(f => f.id !== id);
@@ -1453,6 +1456,9 @@ async function addPlanItem() {
 }
 
 async function deletePlanItem(id) {
+  const item = planItems.find(p => p.id === id);
+  const label = item ? item.name : 'この項目';
+  if (!confirm(`「${label}」を削除しますか？\nこの操作は取り消せません。`)) return;
   const { error } = await sb.from('plan_items').delete().eq('id', id);
   if (error) { alert(error.message); return; }
   planItems = planItems.filter(p => p.id !== id);
