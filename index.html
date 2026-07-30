@@ -1414,7 +1414,15 @@ async function savePlanItem(id) {
   updatePlanSuggestions();
 }
 
-// イベントフォームの予定候補サジェストを更新する
+// サジェストチップ用の小さな星（非操作・表示のみ）
+function starsMini(priority) {
+  const p = priority || 0;
+  let s = '';
+  for (let i = 1; i <= 3; i++) s += `<span style="color:${i <= p ? '#f59e0b' : '#d1d5db'}">${i <= p ? '★' : '☆'}</span>`;
+  return `<span class="shrink-0" style="font-size:10px;line-height:1;letter-spacing:-1px">${s}</span>`;
+}
+
+// イベントフォームの予定候補サジェストを更新する（優先度の高い順・場所は色丸で表示）
 function updatePlanSuggestions() {
   const el = document.getElementById('plan-suggestions');
   if (!el) return;
@@ -1423,10 +1431,15 @@ function updatePlanSuggestions() {
     el.classList.remove('flex');
     return;
   }
-  el.innerHTML = planItems.map(p =>
-    `<button type="button" onclick="applyPlanSuggestion('${escapeHtml(p.name).replace(/'/g, "&#39;")}')"
-      class="text-xs px-2 py-1 rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 transition">${escapeHtml(p.name)}</button>`
-  ).join('');
+  const sorted = [...planItems].sort((a, b) => (b.priority || 0) - (a.priority || 0));
+  el.innerHTML = sorted.map(p => {
+    const dot = p.location
+      ? `<span class="inline-block w-2 h-2 rounded-full shrink-0" style="background:${locationColor(p.location).dot}"></span>`
+      : '';
+    const title = p.location ? `場所: ${escapeHtml(p.location)}` : '';
+    return `<button type="button" title="${title}" onclick="applyPlanSuggestion('${escapeHtml(p.name).replace(/'/g, "&#39;")}')"
+      class="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 transition">${dot}<span>${escapeHtml(p.name)}</span>${starsMini(p.priority)}</button>`;
+  }).join('');
   el.classList.remove('hidden');
   el.classList.add('flex');
 }
